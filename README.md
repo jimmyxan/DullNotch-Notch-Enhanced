@@ -11,6 +11,9 @@
 [![Platform](https://img.shields.io/badge/macOS-14%2B%20·%20Liquid%20Glass%2026%2B-black.svg)](#requirements)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI-orange.svg)](https://developer.apple.com/swift/)
 
+### ⬇️ [Download DullNotch from www.dullnotch.eu](https://www.dullnotch.eu)
+<sub>Recommended way to install · Modo consigliato per installarlo</sub>
+
 [English](#english) · [Italiano](#italiano)
 
 <br>
