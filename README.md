@@ -54,7 +54,9 @@ DullNotch-Notch Enhanced is a personal remake of **[Boring Notch](https://github
 
 ### Quick install
 
-Download the latest release, no Xcode needed:
+**Recommended:** download DullNotch from the official website, **[www.dullnotch.eu](https://www.dullnotch.eu)**, and follow the steps there.
+
+Or download the latest release from GitHub, no Xcode needed:
 
 1. Open the **[latest release](https://github.com/jimmyxan/DullNotch-Notch-Enhanced/releases/latest)** and download `DullNotch-x.y.z.zip` under *Assets*.
 2. Unzip it and drag **DullNotch.app** into your **Applications** folder.
@@ -265,7 +267,9 @@ DullNotch-Notch Enhanced è un remake personale di **[Boring Notch](https://gith
 
 ### Installazione rapida
 
-Scarica l'ultima release, senza bisogno di Xcode:
+**Consigliato:** scarica DullNotch dal sito ufficiale, **[www.dullnotch.eu](https://www.dullnotch.eu)**, e segui i passaggi indicati.
+
+Oppure scarica l'ultima release da GitHub, senza bisogno di Xcode:
 
 1. Apri l'**[ultima release](https://github.com/jimmyxan/DullNotch-Notch-Enhanced/releases/latest)** e scarica `DullNotch-x.y.z.zip` sotto *Assets*.
 2. Estrai lo zip e trascina **DullNotch.app** nella cartella **Applicazioni**.
