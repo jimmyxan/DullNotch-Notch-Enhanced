@@ -39,7 +39,7 @@
       <sub><b>MacRemote</b>: control the Mac from your iPhone, paired from the notch</sub>
     </td>
     <td align="center" width="40%">
-      <img src="docs/widgets-settings.png" alt="Widgets settings: drag-and-drop preview of the notch with a tray of available widgets" width="85%"><br>
+      <img src="docs/widgets-settings-v2.png" alt="Widgets settings: drag-and-drop preview of the notch with a tray of available widgets" width="85%"><br>
       <sub><b>Widgets</b>: drag and drop to build your home</sub>
     </td>
   </tr>
