@@ -301,6 +301,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Telemetry.activate()
         #if DEBUG
         _ = RemoteAnimations.selfCheck
+        // -previewRestartBanner YES shows the "update ready" banner without a real update.
+        if UserDefaults.standard.bool(forKey: "previewRestartBanner") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                UpdateBanner.offerRestart(version: "9.9.9") { NSLog("restart tapped") }
+            }
+        }
         #endif
 
         NotificationCenter.default.addObserver(

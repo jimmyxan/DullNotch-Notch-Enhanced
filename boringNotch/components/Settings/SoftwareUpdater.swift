@@ -14,8 +14,9 @@ import SwiftUI
 /// The app's only updater. Settings, the menu bar and the status item all use it.
 @MainActor
 enum Updater {
+    private static let delegate = UpdateDelegate()  // Sparkle keeps only a weak reference
     static let controller: SPUStandardUpdaterController = {
-        let c = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        let c = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate, userDriverDelegate: nil)
         // Older builds saved SUEnableAutomaticChecks = false (the upstream feed was off), and saved
         // preferences win over Info.plist. Turn automatic updates on once; later the user's toggles rule.
         if !UserDefaults.standard.bool(forKey: "autoUpdatesTurnedOn") {
@@ -161,6 +162,18 @@ enum AppMover {
     }
 }
 
+/// An update downloaded in the background would wait for the user to quit. Offer a restart instead,
+/// and ask again every 6 hours until they take it. Returning true hands the install over to us;
+/// Sparkle still installs it if the app quits first.
+final class UpdateDelegate: NSObject, SPUUpdaterDelegate {
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock install: @escaping () -> Void) -> Bool {
+        let version = item.displayVersionString
+        DispatchQueue.main.async { MainActor.assumeIsolated { UpdateBanner.offerRestart(version: version, install: install) } }
+        return true
+    }
+}
+
 struct CheckForUpdatesView: View {
     var body: some View {
         Button("Check for Updates…") { Updater.controller.checkForUpdates(nil) }
@@ -191,17 +204,61 @@ struct UpdaterSettingsView: View {
 @MainActor
 enum UpdateBanner {
     private static var panel: NSPanel?
+    private static var reminder: Timer?
 
+    /// "DullNotch updated to x" for 4 s, after an update was installed.
     static func show() {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         let version = Bundle.main.releaseVersionNumber ?? ""
-        let view = NSHostingView(rootView:
-            Label("DullNotch updated to \(version)", systemImage: "checkmark.seal.fill")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.black, in: Capsule()))
+        present(Label("DullNotch updated to \(version)", systemImage: "checkmark.seal.fill"), interactive: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { hide() }
+    }
+
+    /// An update is downloaded: restart now, or be asked again in 6 hours.
+    static func offerRestart(version: String, install: @escaping () -> Void) {
+        reminder?.invalidate()
+        present(HStack(spacing: 12) {
+            Label("DullNotch \(version) is ready", systemImage: "arrow.down.circle.fill")
+            Button("Restart Now") {
+                hide()
+                install()  // Sparkle installs and relaunches the app
+            }
+            .buttonStyle(PillButton(prominent: true))
+            Button("Later") {
+                hide()
+                let t = Timer(timeInterval: 6 * 3600, repeats: false) { _ in
+                    Task { @MainActor in offerRestart(version: version, install: install) }
+                }
+                RunLoop.main.add(t, forMode: .common)
+                reminder = t
+            }
+            .buttonStyle(PillButton(prominent: false))
+        }, interactive: true)
+    }
+
+    private struct PillButton: ButtonStyle {
+        let prominent: Bool
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(prominent ? .black : .white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(prominent ? .white : .white.opacity(0.18), in: Capsule())
+                .opacity(configuration.isPressed ? 0.7 : 1)
+        }
+    }
+
+    /// A black pill just under the menu bar, on the screen with the notch.
+    private static func present(_ content: some View, interactive: Bool) {
+        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+        panel?.orderOut(nil)
+        let view = NSHostingView(rootView: content
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.leading, 14)
+            .padding(.trailing, interactive ? 6 : 14)
+            .padding(.vertical, interactive ? 6 : 8)
+            .background(.black, in: Capsule()))
         let size = view.fittingSize
         let p = NSPanel(contentRect: NSRect(x: screen.frame.midX - size.width / 2,
                                             y: screen.visibleFrame.maxY - 8 - size.height,
@@ -211,17 +268,21 @@ enum UpdateBanner {
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
-        p.ignoresMouseEvents = true
+        p.ignoresMouseEvents = !interactive
         p.collectionBehavior = [.canJoinAllSpaces, .stationary]
         p.contentView = view
         p.alphaValue = 0
         p.orderFrontRegardless()
         panel = p
         NSAnimationContext.runAnimationGroup { $0.duration = 0.3; p.animator().alphaValue = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; p.animator().alphaValue = 0 }) {
+    }
+
+    private static func hide() {
+        guard let p = panel else { return }
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; p.animator().alphaValue = 0 }) {
+            Task { @MainActor in
                 p.orderOut(nil)
-                panel = nil
+                if panel === p { panel = nil }
             }
         }
     }
