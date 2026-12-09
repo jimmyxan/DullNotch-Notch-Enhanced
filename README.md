@@ -101,9 +101,11 @@ DullNotch updates itself: it checks for new versions, downloads them in the back
 | **Claude Code on the closed notch** | Claude's mascot hammers or types while Claude Code works, then celebrates or takes a coffee break for 20 seconds when it finishes. One click to connect. See below. |
 | **System monitor** | CPU, memory, GPU, CPU and GPU temperature: pick one or two, each with a live graph of the last 2 minutes. |
 | **AI usage** | Your Claude or Codex plan limits at a glance: 5-hour and weekly windows as concentric rings. |
-| **Update notice** | A new GitHub release is announced in the app: update now or get a reminder tomorrow. |
+| **Automatic updates** | DullNotch checks for new versions, downloads them in the background and installs them when you quit. Both switches are in Settings › About. |
 | **Quote** | A quiet, editorial quote in a small or large widget, changing every 6 hours. |
 | **Pomodoro** | Focus and break timer in a small widget: the card fills with colour as the time goes, the closed notch counts down, and a chime tells you when the focus is over. |
+| **Move to Applications** | Opened from Downloads or another folder, the first launch offers to move DullNotch into Applications, where it stays available and can update itself. |
+| **Usage statistics** | Anonymous and encrypted, sent once a day: what is sent is listed under *Quick install*. |
 
 ### Home widgets
 
@@ -252,7 +254,7 @@ Already cloned without `--recursive`? Run `git submodule update --init`. The bui
 
 Select the `boringNotch` scheme and press **Run**. Accessibility permission is required to replace the system HUD.
 
-> Automatic update checks are disabled: the bundled Sparkle feed belongs to the original Boring Notch and would replace this build.
+> A build from source reads the same update feed as the release, so Sparkle replaces it with the next official version. To keep your own build, turn off automatic updates in Settings › About.
 
 ### Credits
 
@@ -316,9 +318,11 @@ DullNotch si aggiorna da sola: controlla se ci sono nuove versioni, le scarica i
 | **Claude Code nel notch chiuso** | La mascotte di Claude martella o batte sulla tastiera mentre Claude Code lavora, poi festeggia o si prende un caffè per 20 secondi quando ha finito. Si collega con un clic. Vedi sotto. |
 | **Monitor di sistema** | CPU, memoria, GPU, temperatura di CPU e GPU: scegline uno o due, ciascuno con un grafico dal vivo degli ultimi 2 minuti. |
 | **Utilizzo AI** | I limiti del tuo piano Claude o Codex a colpo d'occhio: finestra di 5 ore e settimanale come anelli concentrici. |
-| **Avviso aggiornamenti** | Una nuova release su GitHub viene segnalata nell'app: aggiorna subito o ricevi un promemoria il giorno dopo. |
+| **Aggiornamenti automatici** | DullNotch controlla se ci sono nuove versioni, le scarica in background e le installa quando chiudi l'app. I due interruttori sono in Impostazioni › About. |
 | **Citazione** | Una citazione sobria ed elegante in un widget piccolo o grande, che cambia ogni 6 ore. |
 | **Pomodoro** | Timer di focus e pausa in un widget piccolo: la scheda si riempie di colore mentre il tempo passa, il notch chiuso fa il conto alla rovescia e un suono avvisa quando il focus è finito. |
+| **Sposta in Applicazioni** | Se apri DullNotch dai Download o da un'altra cartella, al primo avvio ti propone di spostarla in Applicazioni, dove resta sempre disponibile e può aggiornarsi da sola. |
+| **Statistiche d'uso** | Anonime e cifrate, inviate una volta al giorno: cosa viene inviato è spiegato in *Installazione rapida*. |
 
 ### Widget nella home
 
@@ -465,7 +469,7 @@ Hai già clonato senza `--recursive`? Esegui `git submodule update --init`. La b
 
 Seleziona lo schema `boringNotch` e premi **Run**. Per sostituire le HUD di sistema serve il permesso Accessibilità.
 
-> I controlli automatici degli aggiornamenti sono disattivati: il feed Sparkle incluso appartiene al Boring Notch originale e sostituirebbe questa build.
+> Una build compilata dal codice legge lo stesso feed degli aggiornamenti della release, quindi Sparkle la sostituisce con la prossima versione ufficiale. Per tenere la tua build, disattiva gli aggiornamenti automatici in Impostazioni › About.
 
 ### Crediti
 
