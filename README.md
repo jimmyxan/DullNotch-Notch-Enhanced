@@ -75,7 +75,9 @@ Or download the latest release from GitHub, no Xcode needed:
    - **Location**, for the weather widget. Without it the weather uses an approximate position from your IP address.
    - **Accessibility for MacRemote**, the first time you start it from the notch (it is a separate helper app).
 
-When a new version is published on GitHub, DullNotch tells you: **Update Now** opens the release page, **Remind Me Tomorrow** asks again the next day (Settings › About can turn this off, and *Check for Updates…* checks right away). To update, download the newest release and replace the app in Applications. Afterwards, remove and re-add the app under *Accessibility*: macOS ties the permission to the exact build.
+DullNotch updates itself: it checks for new versions, downloads them in the background and installs them when you quit the app (Settings › About has both switches, and *Check for Updates…* checks right away). Updates only work from the Applications folder, so if you open DullNotch from somewhere else, the first launch offers to move it there. After an update, remove and re-add the app under *Accessibility*: macOS ties the permission to the exact build.
+
+**Anonymous usage statistics.** Once a day DullNotch sends www.dullnotch.eu a random install ID, the app version, macOS version, Mac model, language, whether automatic updates are on, which widgets and animation you use, and how many times you opened the notch. No name, no files, no IP address (only the country is kept), and nothing that links the ID to you. The data is encrypted as soon as it arrives, only the developer can read it, and it is deleted after 90 days without a check-in.
 
 ### What's new
 
@@ -288,7 +290,9 @@ Oppure scarica l'ultima release da GitHub, senza bisogno di Xcode:
    - **Posizione**, per il widget meteo. Senza permesso il meteo usa una posizione approssimata dall'indirizzo IP.
    - **Accessibilità per MacRemote**, la prima volta che lo avvii dal notch (è un'app di supporto separata).
 
-Quando su GitHub esce una nuova versione, DullNotch te lo dice: **Update Now** apre la pagina della release, **Remind Me Tomorrow** te lo ricorda il giorno dopo (puoi disattivarlo in Impostazioni › About, e *Check for Updates…* controlla subito). Per aggiornare, scarica la release più recente e sostituisci l'app in Applicazioni. Poi rimuovi e riaggiungi l'app in *Accessibilità*: macOS lega il permesso alla build esatta.
+DullNotch si aggiorna da sola: controlla se ci sono nuove versioni, le scarica in background e le installa quando chiudi l'app (in Impostazioni › About trovi i due interruttori, e *Check for Updates…* controlla subito). Gli aggiornamenti funzionano solo dalla cartella Applicazioni: se apri DullNotch da un'altra cartella, al primo avvio ti propone di spostarla lì. Dopo un aggiornamento rimuovi e riaggiungi l'app in *Accessibilità*: macOS lega il permesso alla build esatta.
+
+**Statistiche d'uso anonime.** Una volta al giorno DullNotch invia a www.dullnotch.eu un codice casuale dell'installazione, la versione dell'app, la versione di macOS, il modello di Mac, la lingua, se gli aggiornamenti automatici sono attivi, quali widget e animazione usi e quante volte hai aperto il notch. Niente nome, niente file, nessun indirizzo IP (si tiene solo il paese) e niente che colleghi il codice a te. I dati vengono cifrati appena arrivano, solo lo sviluppatore può leggerli e si cancellano dopo 90 giorni senza contatti.
 
 ### Novità
 

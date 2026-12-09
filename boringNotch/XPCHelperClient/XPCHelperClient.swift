@@ -341,6 +341,18 @@ extension XPCHelperClient {
         }
     }
 
+    /// New path of the app after the helper copied it into Applications; nil when that failed.
+    nonisolated func installInApplications(_ source: String) async -> String? {
+        do {
+            let service = await MainActor.run { ensureRemoteService() }
+            return try await service.withContinuation { service, continuation in
+                service.installInApplications(source) { continuation.resume(returning: $0) }
+            }
+        } catch {
+            return nil
+        }
+    }
+
     /// Sessions busy right now; -1 = unknown (older Claude Code, or the helper failed).
     nonisolated func claudeBusySessions() async -> Int {
         do {

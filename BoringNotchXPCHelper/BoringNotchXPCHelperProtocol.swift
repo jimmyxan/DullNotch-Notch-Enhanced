@@ -40,6 +40,9 @@ import Foundation
     func claudeHooks(_ action: String, with reply: @escaping (Int) -> Void)
     /// Claude Code sessions running a turn right now (~/.claude/sessions). -1 = this Claude Code doesn't keep that folder.
     func claudeBusySessions(with reply: @escaping (Int) -> Void)
+    /// Copies the app at `source` into /Applications (~/Applications if not writable), clears its
+    /// quarantine flag and moves the copy the user launched to the Trash. Reply: the new path, or nil.
+    func installInApplications(_ source: String, with reply: @escaping (String?) -> Void)
 }
 
 /*

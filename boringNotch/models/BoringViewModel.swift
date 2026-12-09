@@ -190,6 +190,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func open() {
+        if notchState != .open { Telemetry.count("statsOpens") }
         self.notchSize = openNotchSize
         self.notchState = .open
         

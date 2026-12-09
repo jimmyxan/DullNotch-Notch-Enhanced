@@ -7,6 +7,7 @@
 //  (SUFeedURL in Info.plist), and installs updates signed with the fork's EdDSA key.
 //
 
+import Defaults
 import Sparkle
 import SwiftUI
 
@@ -25,6 +26,132 @@ enum Updater {
         return c
     }()
     static var updater: SPUUpdater { controller.updater }
+}
+
+/// Anonymous usage ping to dullnotch.eu, at launch and every 24 h: random install id, version, macOS,
+/// Mac model, update state (toggles, last check, where the app runs), a few settings, and the notch
+/// opens and launches counted since the last ping that got through. The server encrypts it before
+/// storing; only the stats dashboard, with its passphrase, can read it. A failure changes nothing.
+@MainActor
+enum Telemetry {
+    private static var timer: Timer?
+    private static let d = UserDefaults.standard
+
+    static func activate() {
+        count("statsLaunches")
+        #if DEBUG
+        return // keep dev builds out of the numbers
+        #endif
+        ping()
+        let t = Timer(timeInterval: 24 * 3600, repeats: true) { _ in Task { @MainActor in ping() } }
+        t.tolerance = 3600
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    nonisolated static func count(_ key: String) {
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: key) + 1, forKey: key)
+    }
+
+    private static func ping() {
+        let id = d.string(forKey: "installID") ?? {
+            let new = UUID().uuidString
+            d.set(new, forKey: "installID")
+            return new
+        }()
+        var model = [CChar](repeating: 0, count: 64)
+        var size = model.count
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let loc = AppMover.location.rawValue
+        let opens = d.integer(forKey: "statsOpens"), launches = d.integer(forKey: "statsLaunches")
+        let body: [String: String?] = [
+            "id": id,
+            "v": Bundle.main.releaseVersionNumber,
+            "b": Bundle.main.buildVersionNumber,
+            "os": "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+            "model": String(cString: model),
+            "lang": Locale.preferredLanguages.first,
+            "check": Updater.updater.automaticallyChecksForUpdates ? "1" : "0",
+            "install": Updater.updater.automaticallyDownloadsUpdates ? "1" : "0",
+            "lastCheck": Updater.updater.lastUpdateCheckDate.map { String(Int($0.timeIntervalSince1970)) },
+            "loc": loc,
+            "widgets": Defaults[.homeWidgets].map(\.rawValue).joined(separator: ","),
+            "lumen": Defaults[.lumenEnabled] ? "1" : "0",
+            "viz": Defaults[.musicVisualizer].rawValue,
+            "opens": String(opens),
+            "launches": String(launches),
+        ]
+        // A body, not a query: request logs on the server never see the values.
+        var request = URLRequest(url: URL(string: "https://www.dullnotch.eu/api/ping")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body.compactMapValues { $0 })
+        URLSession.shared.dataTask(with: request) { _, response, _ in
+            guard (response as? HTTPURLResponse)?.statusCode == 204 else { return }
+            // Sent: take those off the counters, keeping what was counted meanwhile.
+            Task { @MainActor in
+                d.set(d.integer(forKey: "statsOpens") - opens, forKey: "statsOpens")
+                d.set(d.integer(forKey: "statsLaunches") - launches, forKey: "statsLaunches")
+            }
+        }.resume()
+    }
+}
+
+/// First launches outside Applications: offer to move the app there. Run from Downloads it is
+/// translocated (Sparkle cannot replace it) and it is lost with the next Downloads cleanup.
+/// The sandboxed app cannot write to /Applications, so the XPC helper does the copy.
+@MainActor
+enum AppMover {
+    enum Location: String { case applications, translocated, other }
+
+    static var location: Location {
+        let path = Bundle.main.bundlePath
+        if path.contains("/AppTranslocation/") { return .translocated }
+        // NSHomeDirectory() is the sandbox container; the real home comes from the user database.
+        let home = String(cString: getpwuid(getuid()).pointee.pw_dir)
+        return path.hasPrefix("/Applications/") || path.hasPrefix(home + "/Applications/") ? .applications : .other
+    }
+
+    /// Calls `launch` unless the app is being moved, in which case the copy in Applications starts instead.
+    static func offerIfNeeded(then launch: @escaping () -> Void) {
+        #if DEBUG
+        return launch() // Xcode runs builds from DerivedData
+        #endif
+        let d = UserDefaults.standard
+        guard location != .applications, !d.bool(forKey: "moveToApplicationsDeclined") else { return launch() }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Move DullNotch to Applications?"
+        alert.informativeText = "DullNotch is running from \(location == .translocated ? "your Downloads" : "outside the Applications folder"). "
+            + "In Applications it is always there, and it can update itself automatically. "
+            + "The copy you opened goes to the Trash."
+        alert.addButton(withTitle: "Move to Applications")
+        alert.addButton(withTitle: "Not Now")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again"
+        let move = alert.runModal() == .alertFirstButtonReturn
+        if alert.suppressionButton?.state == .on { d.set(true, forKey: "moveToApplicationsDeclined") }
+        guard move else { return launch() }
+
+        Task {
+            guard let path = await XPCHelperClient.shared.installInApplications(Bundle.main.bundlePath) else {
+                let failed = NSAlert()
+                failed.messageText = "DullNotch could not be moved"
+                failed.informativeText = "Drag DullNotch into the Applications folder in Finder, then open it from there."
+                failed.runModal()
+                return launch()
+            }
+            let config = NSWorkspace.OpenConfiguration()
+            config.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: config) { _, error in
+                Task { @MainActor in
+                    if error == nil { NSApp.terminate(nil) } else { launch() }
+                }
+            }
+        }
+    }
 }
 
 struct CheckForUpdatesView: View {

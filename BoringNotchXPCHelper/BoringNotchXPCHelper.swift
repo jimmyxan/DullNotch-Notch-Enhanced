@@ -332,6 +332,43 @@ extension BoringNotchXPCHelper {
         ("Stop", "done", nil), ("Notification", "idle", nil), ("SessionEnd", "idle", nil),
     ]
 
+    @objc func installInApplications(_ source: String, with reply: @escaping (String?) -> Void) {
+        let fm = FileManager.default
+        let running = URL(fileURLWithPath: source)
+        let original = Self.originalLocation(of: running)
+        var folder = URL(fileURLWithPath: "/Applications")
+        if !fm.isWritableFile(atPath: folder.path) {  // standard (non-admin) user
+            folder = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let dest = folder.appendingPathComponent(original.lastPathComponent)
+        guard dest.path != original.path, dest.path != running.path else { return reply(nil) }
+        if fm.fileExists(atPath: dest.path) { try? fm.trashItem(at: dest, resultingItemURL: nil) }  // an older copy
+        func run(_ tool: String, _ args: [String]) -> Bool {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = args
+            do { try p.run() } catch { return false }
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        }
+        guard run("/usr/bin/ditto", [running.path, dest.path]) else { return reply(nil) }
+        // The user already let this app through Gatekeeper; with the flag left on, the copy would be translocated again.
+        _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", dest.path])
+        if !original.path.contains("/AppTranslocation/") { try? fm.trashItem(at: original, resultingItemURL: nil) }
+        reply(dest.path)
+    }
+
+    /// Where the user put a translocated app (Gatekeeper runs it from a random read-only copy).
+    /// The function is public in Security.framework but missing from its headers, hence dlsym.
+    private static func originalLocation(of url: URL) -> URL {
+        guard url.path.contains("/AppTranslocation/"),
+              let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY),
+              let symbol = dlsym(handle, "SecTranslocateCreateOriginalPathForURL") else { return url }
+        typealias Original = @convention(c) (CFURL, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> Unmanaged<CFURL>?
+        return unsafeBitCast(symbol, to: Original.self)(url as CFURL, nil).map { $0.takeRetainedValue() as URL } ?? url
+    }
+
     @objc func claudeHooks(_ action: String, with reply: @escaping (Int) -> Void) {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: Self.claudeDir, isDirectory: &isDir), isDir.boolValue else { return reply(-1) }

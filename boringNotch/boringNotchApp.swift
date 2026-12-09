@@ -291,9 +291,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppMover.offerIfNeeded { self.finishLaunching() }
+    }
+
+    private func finishLaunching() {
         if #available(macOS 27, *) { setUpStatusItem() }
         SystemMonitor.shared.activate()
         RemoteAnimations.shared.activate()
+        Telemetry.activate()
         #if DEBUG
         _ = RemoteAnimations.selfCheck
         #endif
