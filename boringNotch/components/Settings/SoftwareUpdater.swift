@@ -28,7 +28,8 @@ enum Updater {
     static var updater: SPUUpdater { controller.updater }
 }
 
-/// Anonymous usage ping to dullnotch.eu, at launch and every 24 h: random install id, version, macOS,
+/// Anonymous usage ping to dullnotch.eu, at launch, then hourly while the notch gets opened and at least
+/// daily: random install id, version, macOS,
 /// Mac model, update state (toggles, last check, where the app runs), a few settings, and the notch
 /// opens and launches counted since the last ping that got through. The server encrypts it before
 /// storing; only the stats dashboard, with its passphrase, can read it. A failure changes nothing.
@@ -43,8 +44,13 @@ enum Telemetry {
         return // keep dev builds out of the numbers
         #endif
         ping()
-        let t = Timer(timeInterval: 24 * 3600, repeats: true) { _ in Task { @MainActor in ping() } }
-        t.tolerance = 3600
+        // ponytail: ~6 Upstash commands per ping, so the free 500k/month covers a few hundred Macs in daily use.
+        let t = Timer(timeInterval: 3600, repeats: true) { _ in
+            Task { @MainActor in
+                if d.integer(forKey: "statsOpens") > 0 || Date().timeIntervalSince1970 - d.double(forKey: "statsLastPing") > 20 * 3600 { ping() }
+            }
+        }
+        t.tolerance = 300
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -91,6 +97,7 @@ enum Telemetry {
             guard (response as? HTTPURLResponse)?.statusCode == 204 else { return }
             // Sent: take those off the counters, keeping what was counted meanwhile.
             Task { @MainActor in
+                d.set(Date().timeIntervalSince1970, forKey: "statsLastPing")
                 d.set(d.integer(forKey: "statsOpens") - opens, forKey: "statsOpens")
                 d.set(d.integer(forKey: "statsLaunches") - launches, forKey: "statsLaunches")
             }
