@@ -221,21 +221,36 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.handleDragEntersNotchRegion(onScreen: screen)
             }
         }
+        detector.onDragExitsNotchRegion = { [weak self] in
+            Task { @MainActor in
+                await self?.handleDragExitsNotchRegion(onScreen: screen)
+            }
+        }
         
         dragDetectors[uuid] = detector
         detector.startMonitoring()
     }
 
+    private func dragViewModel(for screen: NSScreen) -> BoringViewModel? {
+        guard let uuid = screen.displayUUID else { return nil }
+        if Defaults[.showOnAllDisplays] { return viewModels[uuid] }
+        return screen == window?.screen ? vm : nil
+    }
+
     private func handleDragEntersNotchRegion(onScreen screen: NSScreen) {
-        guard let uuid = screen.displayUUID else { return }
-        
-        if Defaults[.showOnAllDisplays], let viewModel = viewModels[uuid] {
-            viewModel.open()
-            coordinator.showViewForDrag()
-        } else if !Defaults[.showOnAllDisplays], let windowScreen = window?.screen, screen == windowScreen {
-            vm.open()
-            coordinator.showViewForDrag()
-        }
+        guard let viewModel = dragViewModel(for: screen) else { return }
+        viewModel.open()
+        coordinator.showViewForDrag()
+    }
+
+    /// The region above is wider than what SwiftUI sees, so a drag can open the notch and leave without
+    /// ever reaching a drop target or triggering hover: nothing else would close it.
+    @MainActor
+    private func handleDragExitsNotchRegion(onScreen screen: NSScreen) async {
+        try? await Task.sleep(for: .milliseconds(500))
+        guard let viewModel = dragViewModel(for: screen),
+              viewModel.notchState == .open, !viewModel.isMouseHovering() else { return }
+        viewModel.close()
     }
 
     private func createBoringNotchWindow(for screen: NSScreen, with viewModel: BoringViewModel) -> NSWindow {

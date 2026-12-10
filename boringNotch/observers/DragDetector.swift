@@ -93,6 +93,9 @@ final class DragDetector {
             guard let self = self else { return }
             guard self.isDragging else { return }
             
+            // Released (or cancelled) inside the region: no more drag events will report the exit.
+            if self.hasEnteredNotchRegion { self.onDragExitsNotchRegion?() }
+
             self.isDragging = false
             self.isContentDragging = false
             self.hasEnteredNotchRegion = false
