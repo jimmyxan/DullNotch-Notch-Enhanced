@@ -33,8 +33,6 @@ class SettingsWindowController: NSWindowController {
     
     func setUpdaterController(_ controller: SPUStandardUpdaterController) {
         self.updaterController = controller
-        // Recreate the content view with the proper updater controller
-        setupWindow()
     }
     
     private func setupWindow() {
@@ -57,16 +55,18 @@ class SettingsWindowController: NSWindowController {
         window.isRestorable = true
         window.identifier = NSUserInterfaceItemIdentifier("BoringNotchSettingsWindow")
         
-        // Create the SwiftUI content
-        let settingsView = SettingsView(updaterController: updaterController)
-        let hostingView = NSHostingView(rootView: settingsView)
-        window.contentView = hostingView
-        
         // Handle window closing
         window.delegate = self
     }
     
+    /// The content lives only while the window is open: hidden, its previews kept animating (a third of a core).
+    func loadContent() {
+        guard let window, !(window.contentView is NSHostingView<SettingsView>) else { return }
+        window.contentView = NSHostingView(rootView: SettingsView(updaterController: updaterController))
+    }
+
     func showWindow() {
+        loadContent()
         // Stay an accessory app: Settings opens without a Dock icon (menu bar item only)
         // If window is already visible, bring it to front properly
         if window?.isVisible == true {
@@ -106,6 +106,7 @@ class SettingsWindowController: NSWindowController {
 extension SettingsWindowController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         relinquishFocus()
+        window?.contentView = nil
     }
     
     func windowShouldClose(_ sender: NSWindow) -> Bool {

@@ -283,6 +283,8 @@ struct WeatherWidget: View {
 
 struct WeatherContent: View {
     let report: WeatherReport
+    /// No motion, for the preview in Settings: a moving tile redraws the Settings window at every frame.
+    var still = false
 
     var body: some View {
         let kind = report.kind
@@ -304,13 +306,13 @@ struct WeatherContent: View {
                     Text("H:\(report.high)° L:\(report.low)°").font(.system(size: 11, weight: .medium))
                 }
                 Spacer(minLength: 0)
-                AnimatedWeatherSymbol(kind: kind, isDay: report.isDay)
+                AnimatedWeatherSymbol(kind: kind, isDay: report.isDay, still: still)
             }
         }
         .foregroundStyle(.white)
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { WeatherSky(kind: kind, isDay: report.isDay) }
+        .background { WeatherSky(kind: kind, isDay: report.isDay, still: still) }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -325,15 +327,16 @@ struct WeatherContent: View {
 private struct WeatherSky: View {
     let kind: WeatherKind
     let isDay: Bool
+    let still: Bool
 
     var body: some View {
         ZStack {
             LinearGradient(colors: kind.sky(isDay: isDay), startPoint: .top, endPoint: .bottom)
             if [.partly, .cloudy, .fog].contains(kind) {
-                DriftingHaze(fog: kind == .fog, dense: kind == .cloudy)
+                DriftingHaze(fog: kind == .fog, dense: kind == .cloudy, still: still)
             }
             if [.drizzle, .rain, .thunder, .snow].contains(kind) {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { timeline in
                     Canvas { ctx, size in
                         let t = timeline.date.timeIntervalSinceReferenceDate
                         let snow = kind == .snow
@@ -372,9 +375,10 @@ private struct WeatherSky: View {
 private struct DriftingHaze: View {
     let fog: Bool
     let dense: Bool
+    let still: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { timeline in
             Canvas { ctx, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 ctx.addFilter(.blur(radius: fog ? 8 : 6))
@@ -410,6 +414,7 @@ private struct DriftingHaze: View {
 private struct AnimatedWeatherSymbol: View {
     let kind: WeatherKind
     let isDay: Bool
+    let still: Bool
     @State private var phase = false
 
     var body: some View {
@@ -419,8 +424,9 @@ private struct AnimatedWeatherSymbol: View {
             .rotationEffect(.degrees(kind == .clear && isDay && phase ? 20 : 0))
             .offset(x: [.partly, .cloudy, .fog].contains(kind) ? (phase ? 3 : -3) : 0)
             .scaleEffect(kind == .clear && !isDay ? (phase ? 1.05 : 0.97) : 1)
-            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: [.drizzle, .rain, .thunder, .snow].contains(kind))
+            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !still && [.drizzle, .rain, .thunder, .snow].contains(kind))
             .onAppear {
+                guard !still else { return }
                 withAnimation(.easeInOut(duration: kind == .clear ? 6 : 3).repeatForever(autoreverses: true)) { phase = true }
             }
     }

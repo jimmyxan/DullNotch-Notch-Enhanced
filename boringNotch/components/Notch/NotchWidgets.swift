@@ -555,7 +555,7 @@ private struct GenericWidgetTile: View {
     }
 
     private var weather: some View {
-        WeatherContent(report: WeatherReport(city: "Cupertino", temperature: 22, high: 25, low: 14, code: 1, isDay: true, source: .device))
+        WeatherContent(report: WeatherReport(city: "Cupertino", temperature: 22, high: 25, low: 14, code: 1, isDay: true, source: .device), still: true)
     }
 
     private var aiUsage: some View {

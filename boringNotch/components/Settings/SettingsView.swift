@@ -14,15 +14,10 @@ import Sparkle
 import SwiftUI
 import SwiftUIIntrospect
 
-/// One continuous page: every category is a block of sections in a single Form.
+/// One continuous page with every category in a row (`SettingsPages`).
 /// The sidebar follows the scroll and a click in it scrolls to that category.
 struct SettingsView: View {
     @State private var selectedTab = SettingsTab.general
-    /// Set when the scroll moved the selection, so the change doesn't scroll back.
-    @State private var selectionFromScroll = false
-    /// Scroll geometry. A plain class, not @State: it changes every frame while scrolling,
-    /// and as @State each change re-evaluated this whole view (all twelve pages).
-    @State private var scroll = ScrollTracking()
     @State private var accentColorUpdateTrigger = UUID()
 
     let updaterController: SPUStandardUpdaterController?
@@ -44,28 +39,13 @@ struct SettingsView: View {
             .tint(.effectiveAccent)
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(200)
+            .id(accentColorUpdateTrigger)
         } detail: {
-            ScrollViewReader { proxy in
-                Form {
-                    ForEach(SettingsTab.allCases) { tab in
-                        Section {} header: { title(tab) }
-                            .id(tab)
-                        page(tab)
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scroll.formTop = $0 }
-                .onAppear { proxy.scrollTo(selectedTab, anchor: .top) }
-                .onChange(of: selectedTab) { _, tab in
-                    if selectionFromScroll { selectionFromScroll = false; return }
-                    // While the animated scroll runs, the old title is still on top: don't follow it.
-                    scroll.followPausedUntil = .now + 0.7
-                    withAnimation(.smooth) { proxy.scrollTo(tab, anchor: .top) }
-                }
-            }
-            .accentColor(.effectiveAccent)
-            // minWidth 0: a page wider than the pane must not push the sidebar off the window's left edge.
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle(selectedTab.title)
+            SettingsPages(selection: $selectedTab)
+                .ignoresSafeArea(edges: .top)  // scroll under the toolbar, not under the sidebar
+                // minWidth 0: a page wider than the pane must not push the sidebar off the window's left edge.
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(selectedTab.title)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .sidebarToggle)
@@ -82,11 +62,9 @@ struct SettingsView: View {
                 Button("Quit app") { NSApp.terminate(nil) }
             }
         }
-        .formStyle(.grouped)
         .frame(width: 700)
         .background(Color(NSColor.windowBackgroundColor))
         .tint(.effectiveAccent)
-        .id(accentColorUpdateTrigger)
         // The HUD category's accessibility status stays live while the window is open.
         .onAppear { XPCHelperClient.shared.startMonitoringAccessibilityAuthorization() }
         .onDisappear { XPCHelperClient.shared.stopMonitoringAccessibilityAuthorization() }
@@ -94,32 +72,222 @@ struct SettingsView: View {
             accentColorUpdateTrigger = UUID()
         }
     }
+}
 
-    private func title(_ tab: SettingsTab) -> some View {
-        Label(tab.title, systemImage: tab.icon)
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(.primary)
-            .padding(.top, tab == SettingsTab.allCases.first ? 0 : 18)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
-                scroll.titleTops[tab] = top
-                followScroll()
-            }
-            // Rows off screen may be dropped by the Form: remember which side they left from.
-            .onDisappear {
-                if let top = scroll.titleTops[tab] { scroll.titleTops[tab] = top < scroll.formTop + 80 ? -.infinity : .infinity }
-            }
+/// Every category in one AppKit scroll view, each in its own hosting view; only the ones near the visible
+/// part move with the scroll. SwiftUI's own scrolling can't keep up here: a grouped Form lays out all of its
+/// rows again at every frame, and eight thousand points of them stuttered at 65-80 fps on a 120 Hz display.
+private struct SettingsPages: NSViewRepresentable {
+    @Binding var selection: SettingsTab
+
+    func makeNSView(context: Context) -> SettingsScrollView { SettingsScrollView() }
+
+    func updateNSView(_ view: SettingsScrollView, context: Context) {
+        view.onFollow = { selection = $0 }
+        view.show(selection)
+    }
+}
+
+private final class SettingsScrollView: NSScrollView {
+    var onFollow: (SettingsTab) -> Void = { _ in }
+    private var pages: [PageSlot] = []
+    private let stack = FlippedStack()
+    /// Holds the pages far from the visible part, hidden and still. Every hosting view that moves costs a SwiftUI
+    /// update per frame, even hidden, and taking it out of the window instead costs 40 ms when it comes back.
+    private let parking = NSView()
+    /// The category the sidebar shows.
+    private var current = SettingsTab.general
+    /// A sidebar click is scrolling: don't follow the categories it passes over.
+    private var jumping = false
+    private var pageWidth: CGFloat = 0
+
+    /// The page at the top of the pane and where it was at the last scroll.
+    private var anchor: (slot: PageSlot, y: CGFloat)?
+
+    private final class FlippedStack: NSStackView {
+        var onLayout: () -> Void = {}
+        override var isFlipped: Bool { true }
+        override func layout() {
+            super.layout()
+            onLayout()
+        }
     }
 
-    /// The category whose title last passed the top of the pane.
-    private func followScroll() {
-        guard Date.now >= scroll.followPausedUntil else { return }
-        let passed = SettingsTab.allCases.last { (scroll.titleTops[$0] ?? .infinity) <= scroll.formTop + 80 } ?? .general
-        guard passed != selectedTab else { return }
-        selectionFromScroll = true
-        selectedTab = passed
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        drawsBackground = false
+        hasVerticalScroller = true
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.onLayout = { [weak self] in self?.keepPlace() }
+        documentView = stack
+        addSubview(parking)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            stack.widthAnchor.constraint(equalTo: contentView.widthAnchor),
+        ])
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: contentView)
     }
 
-    @ViewBuilder private func page(_ tab: SettingsTab) -> some View {
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layout() {
+        super.layout()
+        // The whole pane, also the part under a scroller that is always shown: the pages have a wider margin than that.
+        let width = bounds.width
+        guard width > 0, width != pageWidth else { return }
+        pageWidth = width
+        for slot in pages { slot.page.rootView.width = width }
+        if pages.isEmpty { mountNext() }
+    }
+
+    /// One page per turn of the run loop, so the window opens with the first one instead of waiting for all twelve.
+    private func mountNext() {
+        guard pages.count < SettingsTab.allCases.count else { return }
+        mountPage()
+        layoutSubtreeIfNeeded()
+        scrolled()  // parks it if it's out of view
+        DispatchQueue.main.async { [weak self] in self?.mountNext() }
+    }
+
+    private func mountPage() {
+        let slot = PageSlot(tab: SettingsTab.allCases[pages.count], width: pageWidth, parking: parking)
+        pages.append(slot)
+        stack.addArrangedSubview(slot)
+        slot.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+
+    func show(_ tab: SettingsTab) {
+        guard tab != current else { return }
+        current = tab
+        while pages.count < SettingsTab.allCases.count { mountPage() }
+        layoutSubtreeIfNeeded()
+        jumping = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.4
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            contentView.animator().setBoundsOrigin(origin(of: tab))
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.current == tab else { return }
+                // Again: a page on the way may have changed height.
+                self.contentView.scroll(to: self.origin(of: tab))
+                self.jumping = false
+                self.reflectScrolledClipView(self.contentView)
+            }
+        }
+    }
+
+    private func origin(of tab: SettingsTab) -> NSPoint {
+        let bottom = stack.frame.height + contentInsets.bottom - contentView.bounds.height
+        let top = pages[SettingsTab.allCases.firstIndex(of: tab)!].frame.minY
+        return NSPoint(x: 0, y: min(top, bottom) - contentInsets.top)
+    }
+
+    /// A page above the visible part changed height (one that comes back from the parking may be out of date):
+    /// what's on screen must not jump.
+    private func keepPlace() {
+        guard !jumping, let anchor, anchor.slot.frame.minY != anchor.y else { return }
+        let y = contentView.bounds.minY + anchor.slot.frame.minY - anchor.y
+        contentView.scroll(to: NSPoint(x: 0, y: y))
+        reflectScrolledClipView(contentView)
+    }
+
+    @objc private func scrolled() {
+        let visible = contentView.bounds
+        anchor = pages.last { $0.frame.minY <= visible.minY + contentInsets.top }.map { ($0, $0.frame.minY) }
+        for slot in pages { slot.active = slot.frame.insetBy(dx: 0, dy: -visible.height / 2).intersects(visible) }
+        guard !jumping else { return }
+        // The category whose title last passed the top of the pane, or the last one at the end of the scroll.
+        let top = visible.minY + contentInsets.top + 80
+        let atEnd = pages.count == SettingsTab.allCases.count && visible.maxY >= stack.frame.height - 1
+        let index = atEnd ? pages.count - 1 : pages.lastIndex { $0.frame.minY <= top } ?? 0
+        guard SettingsTab.allCases[index] != current else { return }
+        current = SettingsTab.allCases[index]
+        onFollow(current)
+    }
+}
+
+/// The place of one category in the scroll. It keeps its height while the page is parked.
+private final class PageSlot: NSView {
+    let page: PageHost
+    private let parking: NSView
+    private lazy var height = heightAnchor.constraint(equalToConstant: 0)
+
+    var active = true {
+        didSet {
+            guard active != oldValue else { return }
+            page.isHidden = !active
+            if active {
+                height.isActive = false
+                attach()
+            } else {
+                height.constant = frame.height
+                parking.addSubview(page)
+                height.isActive = true
+            }
+        }
+    }
+
+    init(tab: SettingsTab, width: CGFloat, parking: NSView) {
+        page = PageHost(rootView: SettingsPage(tab: tab, width: width))
+        self.parking = parking
+        super.init(frame: .zero)
+        page.sizingOptions = .intrinsicContentSize
+        page.safeAreaRegions = []
+        page.translatesAutoresizingMaskIntoConstraints = false
+        attach()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func attach() {
+        addSubview(page)
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: topAnchor), page.bottomAnchor.constraint(equalTo: bottomAnchor),
+            page.leadingAnchor.constraint(equalTo: leadingAnchor),
+        ])
+    }
+}
+
+private final class PageHost: NSHostingView<SettingsPage> {
+    /// Sliding under the title bar changes the safe area at every frame, and SwiftUI lays the page out again each time.
+    override var safeAreaInsets: NSEdgeInsets { NSEdgeInsetsZero }
+}
+
+/// One category: its title and its sections.
+private struct SettingsPage: View {
+    let tab: SettingsTab
+    var width: CGFloat
+    @State private var accentColorUpdateTrigger = UUID()
+
+    var body: some View {
+        Form {
+            Section {} header: {
+                Label(tab.title, systemImage: tab.icon)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.top, tab == SettingsTab.allCases.first ? 0 : 8)
+            }
+            content
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: width)
+        .accentColor(.effectiveAccent)
+        .tint(.effectiveAccent)
+        .id(accentColorUpdateTrigger)
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AccentColorChanged"))) { _ in
+            accentColorUpdateTrigger = UUID()
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         switch tab {
         case .general: GeneralSettings()
         case .appearance: Appearance()
@@ -135,14 +303,6 @@ struct SettingsView: View {
         case .about: About()
         }
     }
-}
-
-private final class ScrollTracking {
-    /// Top of each category title, in window coordinates (last known value).
-    var titleTops: [SettingsTab: CGFloat] = [:]
-    var formTop: CGFloat = 0
-    /// ponytail: fixed pause sized to the .smooth scroll (~0.5 s); tie it to scroll end if that animation changes.
-    var followPausedUntil = Date.distantPast
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
